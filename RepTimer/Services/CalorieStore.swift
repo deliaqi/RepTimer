@@ -59,5 +59,6 @@ final class CalorieStore: Sendable {
 
     func reloadWidget() {
         WidgetCenter.shared.reloadTimelines(ofKind: CalorieSharedConfig.widgetKind)
+        WidgetCenter.shared.reloadTimelines(ofKind: CalorieSharedConfig.historyWidgetKind)
     }
 }

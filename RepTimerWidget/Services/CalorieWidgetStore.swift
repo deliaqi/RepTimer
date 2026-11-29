@@ -7,7 +7,11 @@ final class CalorieWidgetStore: Sendable {
         static let dailyGoal = "calories.dailyGoal"
         static let snapshot = "calories.todaySnapshot"
         static let hasConnectedHealthKit = "calories.hasConnectedHealthKit"
+        static let dailyHistory = "calories.dailyHistory"
     }
+
+    /// Number of past days of history kept in the App Group cache.
+    private static let maxCachedHistoryDays = 14
 
     private func defaults() -> UserDefaults {
         UserDefaults(suiteName: CalorieSharedConfig.appGroupID) ?? .standard
@@ -48,5 +52,59 @@ final class CalorieWidgetStore: Sendable {
             exerciseCalories: snapshot?.exerciseCalories ?? 0,
             macros: snapshot?.macros ?? .zero
         )
+    }
+
+    // MARK: - Daily History
+
+    func loadHistoryRecords() -> [DailyCalorieRecord] {
+        guard let data = defaults().data(forKey: Keys.dailyHistory),
+              let records = try? JSONDecoder().decode([DailyCalorieRecord].self, from: data) else {
+            return []
+        }
+        return records
+    }
+
+    /// Merges the given per-day records into the cache (newer values win) and trims to the most recent days.
+    func saveHistoryRecords(_ records: [DailyCalorieRecord], calendar: Calendar = .current) {
+        var byDay: [Date: DailyCalorieRecord] = [:]
+        for record in loadHistoryRecords() + records {
+            byDay[calendar.startOfDay(for: record.dayStart)] = record
+        }
+        let trimmed = byDay
+            .sorted { $0.key < $1.key }
+            .suffix(Self.maxCachedHistoryDays)
+            .map(\.value)
+
+        guard let data = try? JSONEncoder().encode(Array(trimmed)) else { return }
+        defaults().set(data, forKey: Keys.dailyHistory)
+    }
+
+    /// History assembled from the App Group cache, preferring the app's latest today snapshot for the current day.
+    func cachedHistory(
+        dayCount: Int = CalorieHistory.maxDayCount,
+        referenceDate: Date = .now,
+        calendar: Calendar = .current
+    ) -> CalorieHistory {
+        var byDay: [Date: DailyCalorieRecord] = [:]
+        for record in loadHistoryRecords() {
+            byDay[calendar.startOfDay(for: record.dayStart)] = record
+        }
+        let todaySnapshot = loadSnapshot(referenceDate: referenceDate, calendar: calendar)
+
+        return CalorieHistory.build(
+            dayCount: dayCount,
+            dailyGoal: dailyGoal,
+            referenceDate: referenceDate,
+            calendar: calendar
+        ) { day in
+            if let todaySnapshot, calendar.isDate(day, inSameDayAs: referenceDate) {
+                return DailyCalorieRecord(
+                    dayStart: day,
+                    consumedCalories: todaySnapshot.consumedCalories,
+                    exerciseCalories: todaySnapshot.exerciseCalories
+                )
+            }
+            return byDay[day]
+        }
     }
 }

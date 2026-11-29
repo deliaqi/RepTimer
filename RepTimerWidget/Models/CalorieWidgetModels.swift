@@ -3,6 +3,7 @@ import Foundation
 enum CalorieSharedConfig {
     static let appGroupID = "group.com.colin.RepTimer.shared"
     static let widgetKind = "DailyCaloriesWidget"
+    static let historyWidgetKind = "CalorieHistoryWidget"
     static let defaultDailyGoal: Double = 2000
     static let settingsDeepLinkURL = URL(string: "reptimer://calories-settings")
 }
