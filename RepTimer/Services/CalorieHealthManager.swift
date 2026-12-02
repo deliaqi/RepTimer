@@ -15,6 +15,7 @@ final class CalorieHealthManager {
     var todaySummary: CalorieSummary
     var calorieHistory: CalorieHistory
     var sleepBedtimeGoal: SleepBedtimeGoal
+    var sleepDurationGoal: SleepDurationGoal
     var selectedSleepMonth: Date
     var monthlySleepRecords: [Date: DailySleepRecord] = [:]
     var hasConnectedHealthKit: Bool
@@ -31,7 +32,8 @@ final class CalorieHealthManager {
         MonthlySleepSummary(
             monthStart: selectedSleepMonth,
             recordsByDay: monthlySleepRecords,
-            goal: sleepBedtimeGoal
+            bedtimeGoal: sleepBedtimeGoal,
+            durationGoal: sleepDurationGoal
         )
     }
 
@@ -58,6 +60,7 @@ final class CalorieHealthManager {
         hasConnectedHealthKit = store.hasConnectedHealthKit
         lastUpdated = snapshot?.updatedAt
         sleepBedtimeGoal = store.sleepBedtimeGoal
+        sleepDurationGoal = store.sleepDurationGoal
         selectedSleepMonth = Self.startOfMonth(for: .now)
         todaySummary = CalorieSummary(
             dailyGoal: initialGoal,
@@ -96,6 +99,11 @@ final class CalorieHealthManager {
         sleepBedtimeGoal = newGoal
     }
 
+    func updateSleepDurationGoal(_ newGoal: SleepDurationGoal) {
+        store.sleepDurationGoal = newGoal
+        sleepDurationGoal = newGoal
+    }
+
     func stepSleepMonth(by offset: Int) async {
         let calendar = Calendar.current
         guard let candidate = calendar.date(byAdding: .month, value: offset, to: selectedSleepMonth) else { return }
@@ -130,6 +138,7 @@ final class CalorieHealthManager {
     func handleAppBecameActive() async {
         dailyGoal = store.dailyGoal
         sleepBedtimeGoal = store.sleepBedtimeGoal
+        sleepDurationGoal = store.sleepDurationGoal
         hasConnectedHealthKit = store.hasConnectedHealthKit
 
         guard isHealthDataAvailable, hasConnectedHealthKit else {

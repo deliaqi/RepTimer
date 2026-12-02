@@ -11,6 +11,7 @@ final class CalorieStore: Sendable {
         static let dailyHistory = "calories.dailyHistory"
         static let sleepGoalHour = "sleep.goalHour"
         static let sleepGoalMinute = "sleep.goalMinute"
+        static let sleepDurationGoalMinutes = "sleep.durationGoalMinutes"
     }
 
     private static let maxCachedHistoryDays = 14
@@ -49,6 +50,20 @@ final class CalorieStore: Sendable {
             let userDefaults = defaults()
             userDefaults.set(newValue.hour, forKey: Keys.sleepGoalHour)
             userDefaults.set(newValue.minute, forKey: Keys.sleepGoalMinute)
+        }
+    }
+
+    var sleepDurationGoal: SleepDurationGoal {
+        get {
+            let userDefaults = defaults()
+            guard userDefaults.object(forKey: Keys.sleepDurationGoalMinutes) != nil else {
+                return .defaultGoal
+            }
+            let minutes = userDefaults.integer(forKey: Keys.sleepDurationGoalMinutes)
+            return SleepDurationGoal(totalMinutes: minutes)
+        }
+        set {
+            defaults().set(newValue.totalMinutes, forKey: Keys.sleepDurationGoalMinutes)
         }
     }
 

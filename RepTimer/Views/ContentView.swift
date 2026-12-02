@@ -116,7 +116,11 @@ struct ContentView: View {
         .animation(.easeInOut(duration: 0.25), value: workout.isActive)
         .preferredColorScheme(selectedAppearance.preferredColorScheme)
         .sheet(item: $editingDuration) { field in
-            DurationEditorSheet(title: field.title, seconds: duration(for: field)) { seconds in
+            DurationEditorSheet(
+                title: field.title,
+                seconds: duration(for: field),
+                minimumSeconds: field.minimumSeconds
+            ) { seconds in
                 setDuration(field, seconds: seconds)
             }
             .presentationDetents([.height(330)])
@@ -182,7 +186,6 @@ struct ContentView: View {
                         )
                     }
                     .frame(height: 1)
-                    headline
                     sessionCard
                     presetSection
                     intervalSection
@@ -269,19 +272,6 @@ struct ContentView: View {
             .animation(.easeInOut(duration: 0.18), value: isNavigationBlurred)
     }
 
-    private var headline: some View {
-        VStack(alignment: .leading, spacing: 7) {
-            Text("Make every\nminute count.")
-                .font(.system(size: 35, weight: .bold, design: .rounded))
-                .tracking(-1.4)
-                .lineSpacing(-2)
-                .foregroundStyle(TempoPalette.ink)
-            Text("Set your pace. Focus on the next rep.")
-                .font(.system(size: 14, weight: .medium))
-                .foregroundStyle(TempoPalette.muted)
-        }
-    }
-
     private var sessionCard: some View {
         HStack(alignment: .center, spacing: 14) {
             VStack(alignment: .leading, spacing: 11) {
@@ -350,24 +340,24 @@ struct ContentView: View {
     }
 
     private var presetCardRow: some View {
-        GeometryReader { proxy in
-            let cardWidth = max(104, (proxy.size.width - 20) / 3)
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 10) {
-                    ForEach(allPresets) { preset in
-                        PresetCard(
-                            preset: preset,
-                            isSelected: selectedPreset == preset.id,
-                            action: { applyPreset(preset) },
-                            edit: { editingPreset = preset },
-                            delete: { deletePreset(preset) }
-                        )
-                        .frame(width: cardWidth)
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 10) {
+                ForEach(allPresets) { preset in
+                    PresetCard(
+                        preset: preset,
+                        isSelected: selectedPreset == preset.id,
+                        action: { applyPreset(preset) },
+                        edit: { editingPreset = preset },
+                        delete: { deletePreset(preset) }
+                    )
+                    .containerRelativeFrame(.horizontal) { width, _ in
+                        max(104, (width - 20) / 3)
                     }
                 }
             }
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.vertical, 1)
         }
-        .frame(height: 142)
     }
 
     private var intervalSection: some View {
@@ -395,8 +385,17 @@ struct ContentView: View {
             }
             VStack(spacing: 0) {
                 DurationStepper(
+                    title: "PREPARATION",
+                    value: workout.preparationSeconds,
+                    tint: TempoPalette.teal,
+                    format: formatDuration,
+                    decrement: { change(preparation: -1) },
+                    increment: { change(preparation: 1) },
+                    edit: { editingDuration = .preparation }
+                )
+                Divider().overlay(TempoPalette.line).padding(.leading, 18)
+                DurationStepper(
                     title: "WORK",
-                    subtitle: "Time to lift",
                     value: workout.workSeconds,
                     tint: TempoPalette.forest,
                     format: formatDuration,
@@ -407,7 +406,6 @@ struct ContentView: View {
                 Divider().overlay(TempoPalette.line).padding(.leading, 18)
                 DurationStepper(
                     title: "REST",
-                    subtitle: "Catch your breath",
                     value: workout.restSeconds,
                     tint: TempoPalette.muted,
                     format: formatDuration,
@@ -416,35 +414,15 @@ struct ContentView: View {
                     edit: { editingDuration = .rest }
                 )
                 Divider().overlay(TempoPalette.line).padding(.leading, 18)
-                preparationControl
-                if workout.preparationEnabled {
-                    Divider().overlay(TempoPalette.line).padding(.leading, 18)
-                    DurationStepper(
-                        title: "PREP",
-                        subtitle: "Get set before work",
-                        value: workout.preparationSeconds,
-                        tint: TempoPalette.teal,
-                        format: formatDuration,
-                        decrement: { change(preparation: -1) },
-                        increment: { change(preparation: 1) },
-                        edit: { editingDuration = .preparation }
-                    )
-                }
-                Divider().overlay(TempoPalette.line).padding(.leading, 18)
-                cooldownControl
-                if workout.cooldownEnabled {
-                    Divider().overlay(TempoPalette.line).padding(.leading, 18)
-                    DurationStepper(
-                        title: "COOLDOWN",
-                        subtitle: "Ease out after your last set",
-                        value: workout.cooldownSeconds,
-                        tint: TempoPalette.teal,
-                        format: formatDuration,
-                        decrement: { change(cooldown: -1) },
-                        increment: { change(cooldown: 1) },
-                        edit: { editingDuration = .cooldown }
-                    )
-                }
+                DurationStepper(
+                    title: "COOLDOWN",
+                    value: workout.cooldownSeconds,
+                    tint: TempoPalette.teal,
+                    format: formatDuration,
+                    decrement: { change(cooldown: -1) },
+                    increment: { change(cooldown: 1) },
+                    edit: { editingDuration = .cooldown }
+                )
                 Divider().overlay(TempoPalette.line).padding(.leading, 18)
                 RoundStepper(
                     value: workout.rounds,
@@ -458,26 +436,30 @@ struct ContentView: View {
     }
 
     private var startBar: some View {
-        VStack(spacing: 10) {
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("ESTIMATED SESSION")
-                        .font(.system(size: 9, weight: .bold, design: .rounded))
-                        .tracking(1.3)
-                        .foregroundStyle(TempoPalette.muted)
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("ESTIMATED SESSION")
+                    .font(.system(size: 8.5, weight: .bold, design: .rounded))
+                    .tracking(1.2)
+                    .foregroundStyle(TempoPalette.muted)
+                    .lineLimit(1)
+                HStack(spacing: 7) {
                     Text(formatDuration(workout.totalWorkoutSeconds))
-                        .font(.system(size: 18, weight: .bold, design: .rounded))
+                        .font(.system(size: 17, weight: .bold, design: .rounded).monospacedDigit())
                         .foregroundStyle(TempoPalette.ink)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
+                    Text("\(workout.rounds) ROUNDS")
+                        .font(.system(size: 9, weight: .bold, design: .rounded))
+                        .tracking(0.8)
+                        .foregroundStyle(TempoPalette.ink)
+                        .lineLimit(1)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(TempoPalette.softGreen, in: Capsule())
                 }
-                Spacer()
-                Text("\(workout.rounds) ROUNDS")
-                    .font(.system(size: 10, weight: .bold, design: .rounded))
-                    .tracking(1)
-                    .foregroundStyle(TempoPalette.ink)
-                    .padding(.horizontal, 11)
-                    .padding(.vertical, 8)
-                    .background(TempoPalette.softGreen, in: Capsule())
             }
+            Spacer(minLength: 4)
             Button {
                 if let selectedPreset {
                     UserDefaults.standard.set(selectedPreset, forKey: Self.lastUsedPresetKey)
@@ -485,94 +467,27 @@ struct ContentView: View {
                 }
                 workout.start()
             } label: {
-                HStack(spacing: 10) {
+                HStack(spacing: 7) {
                     Text("Start workout")
-                        .font(.system(size: 16, weight: .bold, design: .rounded))
+                        .font(.system(size: 14, weight: .bold, design: .rounded))
+                        .lineLimit(1)
                     Image(systemName: "arrow.right")
-                        .font(.system(size: 14, weight: .bold))
+                        .font(.system(size: 12, weight: .bold))
                 }
                 .foregroundStyle(TempoPalette.accentInk)
-                .frame(maxWidth: .infinity)
-                .frame(height: 54)
+                .padding(.horizontal, 18)
+                .frame(height: 34)
             }
+            .fixedSize()
             .background(TempoPalette.lime)
             .clipShape(Capsule())
             .buttonStyle(.glass)
         }
-        .padding(.horizontal, 22)
-        .padding(.top, 12)
-        .padding(.bottom, 8)
+        .padding(.horizontal, 20)
+        .padding(.top, 9)
+        .padding(.bottom, 6)
         .background(.regularMaterial)
         .overlay(alignment: .top) { TempoPalette.line.frame(height: 1) }
-    }
-
-    private var preparationControl: some View {
-        HStack(spacing: 12) {
-            RoundedRectangle(cornerRadius: 2)
-                .fill(TempoPalette.teal)
-                .frame(width: 3, height: 28)
-            VStack(alignment: .leading, spacing: 3) {
-                Text("PREPARATION")
-                    .font(.system(size: 11, weight: .black, design: .rounded))
-                    .tracking(1.1)
-                    .foregroundStyle(TempoPalette.ink)
-                Text("Optional countdown before work")
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(TempoPalette.muted)
-            }
-            Spacer(minLength: 6)
-            Toggle("Preparation timer", isOn: Binding(
-                get: { workout.preparationEnabled },
-                set: { enabled in
-                    workout.apply(
-                        work: workout.workSeconds,
-                        rest: workout.restSeconds,
-                        rounds: workout.rounds,
-                        preparationEnabled: enabled
-                    )
-                }
-            ))
-            .labelsHidden()
-            .tint(TempoPalette.lime)
-            .accessibilityLabel("Enable preparation countdown")
-        }
-        .padding(.horizontal, 16)
-        .frame(minHeight: 66)
-    }
-
-    private var cooldownControl: some View {
-        HStack(spacing: 12) {
-            RoundedRectangle(cornerRadius: 2)
-                .fill(TempoPalette.teal)
-                .frame(width: 3, height: 28)
-            VStack(alignment: .leading, spacing: 3) {
-                Text("COOLDOWN")
-                    .font(.system(size: 11, weight: .black, design: .rounded))
-                    .tracking(1.1)
-                    .foregroundStyle(TempoPalette.ink)
-                Text("Optional countdown after your last set")
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(TempoPalette.muted)
-            }
-            Spacer(minLength: 6)
-            Toggle("Cooldown timer", isOn: Binding(
-                get: { workout.cooldownEnabled },
-                set: { enabled in
-                    workout.apply(
-                        work: workout.workSeconds,
-                        rest: workout.restSeconds,
-                        rounds: workout.rounds,
-                        cooldownSeconds: workout.cooldownSeconds,
-                        cooldownEnabled: enabled
-                    )
-                }
-            ))
-            .labelsHidden()
-            .tint(TempoPalette.lime)
-            .accessibilityLabel("Enable post-workout cooldown")
-        }
-        .padding(.horizontal, 16)
-        .frame(minHeight: 66)
     }
 
     private func sectionHeading(_ title: String, trailing: String) -> some View {
@@ -595,8 +510,8 @@ struct ContentView: View {
             work: min(86_399, max(1, workout.workSeconds + work)),
             rest: min(86_399, max(1, workout.restSeconds + rest)),
             rounds: min(20, max(1, workout.rounds + rounds)),
-            preparationSeconds: min(86_399, max(1, workout.preparationSeconds + preparation)),
-            cooldownSeconds: min(86_399, max(1, workout.cooldownSeconds + cooldown))
+            preparationSeconds: min(86_399, max(0, workout.preparationSeconds + preparation)),
+            cooldownSeconds: min(86_399, max(0, workout.cooldownSeconds + cooldown))
         )
     }
 
@@ -661,9 +576,7 @@ struct ContentView: View {
             rounds: workout.rounds,
             symbol: "timer",
             preparationSeconds: workout.preparationSeconds,
-            preparationEnabled: workout.preparationEnabled,
-            cooldownSeconds: workout.cooldownSeconds,
-            cooldownEnabled: workout.cooldownEnabled
+            cooldownSeconds: workout.cooldownSeconds
         )
         savePreset(preset)
     }

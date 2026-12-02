@@ -6,16 +6,18 @@ struct DurationEditorSheet: View {
     @State private var secondsText: String
 
     let title: String
+    let minimumSeconds: Int
     let onSave: (Int) -> Void
 
-    init(title: String, seconds: Int, onSave: @escaping (Int) -> Void) {
+    init(title: String, seconds: Int, minimumSeconds: Int = 1, onSave: @escaping (Int) -> Void) {
         self.title = title
+        self.minimumSeconds = minimumSeconds
         self.onSave = onSave
         _secondsText = State(initialValue: String(seconds))
     }
 
     private var seconds: Int? {
-        guard let value = Int(secondsText), (1...86_399).contains(value) else { return nil }
+        guard let value = Int(secondsText), (minimumSeconds...86_399).contains(value) else { return nil }
         return value
     }
 
@@ -31,7 +33,7 @@ struct DurationEditorSheet: View {
             }
 
             HStack(spacing: 10) {
-                TextField("60", text: $secondsText)
+                TextField(minimumSeconds == 0 ? "0" : "60", text: $secondsText)
                     .font(.system(size: 32, weight: .bold, design: .rounded).monospacedDigit())
                     .keyboardType(.numberPad)
                     .multilineTextAlignment(.center)
@@ -47,7 +49,11 @@ struct DurationEditorSheet: View {
             .background(TempoPalette.card.opacity(0.95), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(TempoPalette.line, lineWidth: 1))
 
-            Text("Use any whole number from 1 to 86,399.")
+            Text(
+                minimumSeconds == 0
+                    ? "Use 0 to turn off, or any whole number up to 86,399."
+                    : "Use any whole number from \(minimumSeconds) to 86,399."
+            )
                 .font(.system(size: 11, weight: .medium))
                 .foregroundStyle(TempoPalette.muted)
 

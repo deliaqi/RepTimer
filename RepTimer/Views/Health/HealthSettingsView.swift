@@ -15,6 +15,15 @@ struct HealthSettingsView: View {
         )
     }
 
+    private var durationGoalMinutesBinding: Binding<Int> {
+        Binding(
+            get: { calorieManager.sleepDurationGoal.totalMinutes },
+            set: { newMinutes in
+                calorieManager.updateSleepDurationGoal(SleepDurationGoal(totalMinutes: newMinutes))
+            }
+        )
+    }
+
     var body: some View {
         NavigationStack {
             Form {
@@ -65,7 +74,7 @@ struct HealthSettingsView: View {
                         .foregroundStyle(TempoPalette.muted)
                 }
 
-                Section("SLEEP GOAL") {
+                Section("SLEEP") {
                     DatePicker(
                         "Bedtime Goal",
                         selection: bedtimeGoalBinding,
@@ -73,7 +82,26 @@ struct HealthSettingsView: View {
                     )
                     .foregroundStyle(TempoPalette.ink)
 
-                    Text("Nights when you go to bed at or before your bedtime goal count toward your monthly goal.")
+                    HStack(spacing: 10) {
+                        Text("Duration Goal")
+                            .foregroundStyle(TempoPalette.ink)
+
+                        Spacer()
+
+                        Text(calorieManager.sleepDurationGoal.formattedDuration)
+                            .monospacedDigit()
+                            .foregroundStyle(TempoPalette.ink)
+
+                        Stepper(
+                            "",
+                            value: durationGoalMinutesBinding,
+                            in: SleepDurationGoal.minMinutes...SleepDurationGoal.maxMinutes,
+                            step: SleepDurationGoal.stepMinutes
+                        )
+                        .labelsHidden()
+                    }
+
+                    Text("Nights when you go to bed at or before your bedtime goal, or sleep at least your duration goal, count toward your monthly goals.")
                         .font(.footnote)
                         .foregroundStyle(TempoPalette.muted)
                 }

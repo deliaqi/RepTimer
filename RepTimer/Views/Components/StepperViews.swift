@@ -2,7 +2,6 @@ import SwiftUI
 
 struct DurationStepper: View {
     let title: String
-    let subtitle: String
     let value: Int
     let tint: Color
     let format: (Int) -> String
@@ -12,16 +11,11 @@ struct DurationStepper: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            RoundedRectangle(cornerRadius: 2).fill(tint).frame(width: 3, height: 26)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title)
-                    .font(.system(size: 11, weight: .black, design: .rounded))
-                    .tracking(1.1)
-                    .foregroundStyle(TempoPalette.ink)
-                Text(subtitle)
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(TempoPalette.muted)
-            }
+            RoundedRectangle(cornerRadius: 2).fill(tint).frame(width: 3, height: 20)
+            Text(title)
+                .font(.system(size: 11, weight: .black, design: .rounded))
+                .tracking(1.1)
+                .foregroundStyle(TempoPalette.ink)
             Spacer(minLength: 6)
             StepperButton(symbol: "minus", action: decrement)
             Button(action: edit) {
@@ -36,7 +30,7 @@ struct DurationStepper: View {
             StepperButton(symbol: "plus", action: increment)
         }
         .padding(.horizontal, 16)
-        .frame(height: 66)
+        .frame(height: 60)
     }
 }
 
@@ -47,16 +41,11 @@ struct RoundStepper: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            RoundedRectangle(cornerRadius: 2).fill(TempoPalette.lime).frame(width: 3, height: 26)
-            VStack(alignment: .leading, spacing: 3) {
-                Text("ROUNDS")
-                    .font(.system(size: 11, weight: .black, design: .rounded))
-                    .tracking(1.1)
-                    .foregroundStyle(TempoPalette.ink)
-                Text("Repeat the intervals")
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(TempoPalette.muted)
-            }
+            RoundedRectangle(cornerRadius: 2).fill(TempoPalette.lime).frame(width: 3, height: 20)
+            Text("ROUNDS")
+                .font(.system(size: 11, weight: .black, design: .rounded))
+                .tracking(1.1)
+                .foregroundStyle(TempoPalette.ink)
             Spacer(minLength: 6)
             StepperButton(symbol: "minus", action: decrement)
             Text("\(value)")
@@ -67,7 +56,7 @@ struct RoundStepper: View {
             StepperButton(symbol: "plus", action: increment)
         }
         .padding(.horizontal, 16)
-        .frame(height: 66)
+        .frame(height: 60)
     }
 }
 

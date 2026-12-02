@@ -1,9 +1,15 @@
 import SwiftUI
 
-/// Calendar-month sleep time card showing nightly bedtimes, bedtime goal status, and monthly goal count.
+enum SleepCalendarMetric {
+    case bedtime
+    case duration
+}
+
+/// Calendar-month sleep history card showing nightly bedtimes or sleep durations, goal status, and monthly goal count.
 struct SleepCalendarCard: View {
     @Environment(\.colorScheme) private var colorScheme
 
+    let metric: SleepCalendarMetric
     let summary: MonthlySleepSummary
     let isConfigured: Bool
     let isLoading: Bool
@@ -75,6 +81,74 @@ struct SleepCalendarCard: View {
         return summary.recordsByDay[selectedDay]
     }
 
+    private var reachedDaysCount: Int {
+        switch metric {
+        case .bedtime:
+            return summary.daysReachingBedtimeGoal(calendar: calendar)
+        case .duration:
+            return summary.daysReachingDurationGoal()
+        }
+    }
+
+    private var goalSubtitle: String {
+        switch metric {
+        case .bedtime:
+            return "Reached goal by \(summary.bedtimeGoal.formattedTime(calendar: calendar))"
+        case .duration:
+            return "Slept at least \(summary.durationGoal.formattedDuration)"
+        }
+    }
+
+    private var goalBadgeIcon: String {
+        switch metric {
+        case .bedtime: "bed.double.fill"
+        case .duration: "moon.zzz.fill"
+        }
+    }
+
+    private var goalBadgeText: String {
+        switch metric {
+        case .bedtime:
+            return summary.bedtimeGoal.formattedTime(calendar: calendar)
+        case .duration:
+            return summary.durationGoal.formattedDuration
+        }
+    }
+
+    private var goalBadgeAccessibilityLabel: String {
+        switch metric {
+        case .bedtime:
+            return "Edit bedtime goal, currently \(summary.bedtimeGoal.formattedTime(calendar: calendar))"
+        case .duration:
+            return "Edit sleep duration goal, currently \(summary.durationGoal.formattedDuration)"
+        }
+    }
+
+    private var formattedAverage: String? {
+        switch metric {
+        case .bedtime:
+            return summary.formattedAverageBedtime(calendar: calendar)
+        case .duration:
+            return summary.formattedAverageDuration()
+        }
+    }
+
+    private var unconfiguredIcon: String {
+        switch metric {
+        case .bedtime: "moon.stars.fill"
+        case .duration: "moon.zzz.fill"
+        }
+    }
+
+    private var unconfiguredCopy: String {
+        switch metric {
+        case .bedtime:
+            return "Connect Apple Health to view your monthly sleep schedule and see how many nights you went to bed before your goal."
+        case .duration:
+            return "Connect Apple Health to view your monthly sleep duration and see how many nights reached your sleep goal."
+        }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             monthHeader
@@ -89,11 +163,11 @@ struct SleepCalendarCard: View {
                 legendRow
             } else {
                 VStack(alignment: .leading, spacing: 6) {
-                    Image(systemName: "moon.stars.fill")
+                    Image(systemName: unconfiguredIcon)
                         .font(.system(size: 22, weight: .semibold))
                         .foregroundStyle(TempoPalette.teal)
 
-                    Text("Connect Apple Health to view your monthly sleep schedule and see how many nights you went to bed before your goal.")
+                    Text(unconfiguredCopy)
                         .font(.system(size: 12))
                         .foregroundStyle(TempoPalette.muted)
                         .fixedSize(horizontal: false, vertical: true)
@@ -155,9 +229,8 @@ struct SleepCalendarCard: View {
     }
 
     private var goalSummaryStrip: some View {
-        let reachedCount = summary.daysReachingGoal(calendar: calendar)
+        let reachedCount = reachedDaysCount
         let trackedCount = summary.trackedDaysCount
-        let avgBedtime = summary.formattedAverageBedtime(calendar: calendar)
 
         return HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 3) {
@@ -179,7 +252,7 @@ struct SleepCalendarCard: View {
                     }
                 }
 
-                Text("Reached goal by \(summary.goal.formattedTime(calendar: calendar))")
+                Text(goalSubtitle)
                     .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(TempoPalette.muted)
                     .lineLimit(1)
@@ -191,9 +264,9 @@ struct SleepCalendarCard: View {
             VStack(alignment: .trailing, spacing: 4) {
                 Button(action: onTapGoal) {
                     HStack(spacing: 4) {
-                        Image(systemName: "bed.double.fill")
+                        Image(systemName: goalBadgeIcon)
                             .font(.system(size: 10, weight: .semibold))
-                        Text(summary.goal.formattedTime(calendar: calendar))
+                        Text(goalBadgeText)
                             .font(.system(size: 11, weight: .bold, design: .rounded))
                             .monospacedDigit()
                     }
@@ -203,10 +276,10 @@ struct SleepCalendarCard: View {
                     .background(TempoPalette.softGreen, in: Capsule())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Edit bedtime goal, currently \(summary.goal.formattedTime(calendar: calendar))")
+                .accessibilityLabel(goalBadgeAccessibilityLabel)
 
-                if let avgBedtime {
-                    Text("Avg \(avgBedtime)")
+                if let formattedAverage {
+                    Text("Avg \(formattedAverage)")
                         .font(.system(size: 10.5, weight: .medium))
                         .monospacedDigit()
                         .foregroundStyle(TempoPalette.muted)
@@ -250,14 +323,14 @@ struct SleepCalendarCard: View {
         let isToday = calendar.isDate(date, inSameDayAs: todayStart)
         let isFuture = date > todayStart
         let isSelected = selectedDay.map { calendar.isDate($0, inSameDayAs: date) } ?? false
-        let reached = record?.reachedGoal(summary.goal, calendar: calendar) ?? false
+        let reached = record.map(didReachGoal) ?? false
 
         let backgroundColor: Color = {
             guard record != nil else { return neutralCellFill }
             return reached ? reachedFill : missedFill
         }()
 
-        let timeColor: Color = reached ? reachedAccent : missedAccent
+        let valueColor: Color = reached ? reachedAccent : missedAccent
 
         return Button {
             guard record != nil else { return }
@@ -274,10 +347,10 @@ struct SleepCalendarCard: View {
                     )
 
                 if let record {
-                    Text(record.compactBedtimeText(calendar: calendar))
+                    Text(compactValueText(for: record))
                         .font(.system(size: 9.5, weight: .bold, design: .rounded))
                         .monospacedDigit()
-                        .foregroundStyle(timeColor)
+                        .foregroundStyle(valueColor)
                         .lineLimit(1)
                         .minimumScaleFactor(0.68)
                 } else {
@@ -306,9 +379,8 @@ struct SleepCalendarCard: View {
     }
 
     private func selectedRecordDetail(_ record: DailySleepRecord) -> some View {
-        let reached = record.reachedGoal(summary.goal, calendar: calendar)
-        let delta = record.minutesRelativeToGoal(summary.goal, calendar: calendar)
-        let deltaLabel = formatGoalDelta(delta)
+        let reached = didReachGoal(record)
+        let deltaLabel = formatGoalDelta(for: record)
 
         return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
@@ -328,14 +400,26 @@ struct SleepCalendarCard: View {
             }
 
             HStack(spacing: 12) {
-                detailMetric(title: "BEDTIME", value: record.formattedBedtime)
-                Spacer(minLength: 4)
-                detailMetric(title: "WAKE", value: record.formattedWakeTime)
-                Spacer(minLength: 4)
-                detailMetric(
-                    title: record.isInBedFallback ? "IN BED" : "ASLEEP",
-                    value: record.formattedDuration
-                )
+                switch metric {
+                case .bedtime:
+                    detailMetric(title: "BEDTIME", value: record.formattedBedtime)
+                    Spacer(minLength: 4)
+                    detailMetric(title: "WAKE", value: record.formattedWakeTime)
+                    Spacer(minLength: 4)
+                    detailMetric(
+                        title: record.isInBedFallback ? "IN BED" : "ASLEEP",
+                        value: record.formattedDuration
+                    )
+                case .duration:
+                    detailMetric(
+                        title: record.isInBedFallback ? "IN BED" : "ASLEEP",
+                        value: record.formattedDuration
+                    )
+                    Spacer(minLength: 4)
+                    detailMetric(title: "BEDTIME", value: record.formattedBedtime)
+                    Spacer(minLength: 4)
+                    detailMetric(title: "WAKE", value: record.formattedWakeTime)
+                }
             }
         }
         .padding(.horizontal, 12)
@@ -358,8 +442,14 @@ struct SleepCalendarCard: View {
 
     private var legendRow: some View {
         HStack(spacing: 14) {
-            legendItem(color: reachedAccent, label: "Before goal")
-            legendItem(color: missedAccent, label: "After goal")
+            switch metric {
+            case .bedtime:
+                legendItem(color: reachedAccent, label: "Before goal")
+                legendItem(color: missedAccent, label: "After goal")
+            case .duration:
+                legendItem(color: reachedAccent, label: "Met goal")
+                legendItem(color: missedAccent, label: "Under goal")
+            }
             legendItem(color: TempoPalette.muted.opacity(0.4), label: "No data")
             Spacer(minLength: 0)
         }
@@ -377,22 +467,41 @@ struct SleepCalendarCard: View {
         }
     }
 
-    private func formatGoalDelta(_ minutes: Int) -> String {
-        if minutes == 0 {
-            return "Right on goal"
+    private func didReachGoal(_ record: DailySleepRecord) -> Bool {
+        switch metric {
+        case .bedtime:
+            return record.reachedGoal(summary.bedtimeGoal, calendar: calendar)
+        case .duration:
+            return record.reachedDurationGoal(summary.durationGoal)
         }
-        let absMinutes = abs(minutes)
-        let hours = absMinutes / 60
-        let remainder = absMinutes % 60
-        let durationText: String
-        if hours > 0 && remainder > 0 {
-            durationText = "\(hours)h \(remainder)m"
-        } else if hours > 0 {
-            durationText = "\(hours)h"
-        } else {
-            durationText = "\(remainder)m"
+    }
+
+    private func compactValueText(for record: DailySleepRecord) -> String {
+        switch metric {
+        case .bedtime:
+            return record.compactBedtimeText(calendar: calendar)
+        case .duration:
+            return record.compactDurationText
         }
-        return minutes < 0 ? "\(durationText) early" : "\(durationText) late"
+    }
+
+    private func formatGoalDelta(for record: DailySleepRecord) -> String {
+        switch metric {
+        case .bedtime:
+            let minutes = record.minutesRelativeToGoal(summary.bedtimeGoal, calendar: calendar)
+            if minutes == 0 {
+                return "Right on goal"
+            }
+            let durationText = SleepDurationFormatter.format(minutes: abs(minutes))
+            return minutes < 0 ? "\(durationText) early" : "\(durationText) late"
+        case .duration:
+            let minutes = record.durationMinutesRelativeToGoal(summary.durationGoal)
+            if minutes == 0 {
+                return "Right on goal"
+            }
+            let durationText = SleepDurationFormatter.format(minutes: abs(minutes))
+            return minutes > 0 ? "\(durationText) over" : "\(durationText) short"
+        }
     }
 
     private func dayAccessibilityLabel(date: Date, record: DailySleepRecord?) -> String {
@@ -400,7 +509,17 @@ struct SleepCalendarCard: View {
         guard let record else {
             return "\(dateText), no sleep data"
         }
-        let status = record.reachedGoal(summary.goal, calendar: calendar) ? "reached bedtime goal" : "after bedtime goal"
-        return "\(dateText), bedtime \(record.formattedBedtime), \(status)"
+        switch metric {
+        case .bedtime:
+            let status = record.reachedGoal(summary.bedtimeGoal, calendar: calendar)
+                ? "reached bedtime goal"
+                : "after bedtime goal"
+            return "\(dateText), bedtime \(record.formattedBedtime), \(status)"
+        case .duration:
+            let status = record.reachedDurationGoal(summary.durationGoal)
+                ? "reached sleep duration goal"
+                : "under sleep duration goal"
+            return "\(dateText), slept \(record.formattedDuration), \(status)"
+        }
     }
 }

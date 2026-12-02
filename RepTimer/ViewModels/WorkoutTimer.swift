@@ -5,10 +5,8 @@ import Foundation
 final class WorkoutTimer: ObservableObject {
     @Published var workSeconds = 60
     @Published var restSeconds = 120
-    @Published var preparationSeconds = 10
-    @Published var preparationEnabled = false
-    @Published var cooldownSeconds = 60
-    @Published var cooldownEnabled = false
+    @Published var preparationSeconds = 0
+    @Published var cooldownSeconds = 0
     @Published var rounds = 4
     @Published private(set) var phase: WorkoutPhase = .work
     @Published private(set) var currentRound = 1
@@ -47,8 +45,8 @@ final class WorkoutTimer: ObservableObject {
     var totalWorkoutSeconds: Int {
         workSeconds * rounds
             + restSeconds * max(0, rounds - 1)
-            + (preparationEnabled ? preparationSeconds : 0)
-            + (cooldownEnabled ? cooldownSeconds : 0)
+            + preparationSeconds
+            + cooldownSeconds
     }
 
     var nextInterval: (WorkoutPhase, Int, Int)? {
@@ -59,7 +57,7 @@ final class WorkoutTimer: ObservableObject {
             if currentRound < rounds {
                 return (.rest, restSeconds, currentRound)
             }
-            guard cooldownEnabled else { return nil }
+            guard cooldownSeconds > 0 else { return nil }
             return (.cooldown, cooldownSeconds, currentRound)
         }
         if phase == .rest {
@@ -85,9 +83,7 @@ final class WorkoutTimer: ObservableObject {
             rest: preset.rest,
             rounds: preset.rounds,
             preparationSeconds: preset.preparationSeconds,
-            preparationEnabled: preset.preparationEnabled,
-            cooldownSeconds: preset.cooldownSeconds,
-            cooldownEnabled: preset.cooldownEnabled
+            cooldownSeconds: preset.cooldownSeconds
         )
     }
 
@@ -96,18 +92,14 @@ final class WorkoutTimer: ObservableObject {
         rest: Int,
         rounds: Int,
         preparationSeconds: Int? = nil,
-        preparationEnabled: Bool? = nil,
-        cooldownSeconds: Int? = nil,
-        cooldownEnabled: Bool? = nil
+        cooldownSeconds: Int? = nil
     ) {
         guard !isActive else { return }
-        workSeconds = work
-        restSeconds = rest
-        if let preparationSeconds { self.preparationSeconds = preparationSeconds }
-        if let preparationEnabled { self.preparationEnabled = preparationEnabled }
-        if let cooldownSeconds { self.cooldownSeconds = cooldownSeconds }
-        if let cooldownEnabled { self.cooldownEnabled = cooldownEnabled }
-        self.rounds = rounds
+        workSeconds = max(1, work)
+        restSeconds = max(1, rest)
+        if let preparationSeconds { self.preparationSeconds = max(0, preparationSeconds) }
+        if let cooldownSeconds { self.cooldownSeconds = max(0, cooldownSeconds) }
+        self.rounds = max(1, rounds)
         resetState()
     }
 
@@ -172,7 +164,7 @@ final class WorkoutTimer: ObservableObject {
         case .work:
             if currentRound < rounds {
                 phase = .rest
-            } else if cooldownEnabled {
+            } else if cooldownSeconds > 0 {
                 phase = .cooldown
             } else {
                 finish()
@@ -204,7 +196,7 @@ final class WorkoutTimer: ObservableObject {
     }
 
     private func resetState() {
-        phase = preparationEnabled ? .preparation : .work
+        phase = preparationSeconds > 0 ? .preparation : .work
         currentRound = 1
         remainingSeconds = phaseDuration
         isRunning = false

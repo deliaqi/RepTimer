@@ -41,6 +41,7 @@ struct HealthView: View {
                     todayCaloriesSection
                     calorieHistorySection
                     sleepCalendarSection
+                    sleepDurationSection
                 }
                 .padding(.horizontal, 22)
                 .padding(.top, 14)
@@ -113,10 +114,43 @@ struct HealthView: View {
         return VStack(alignment: .leading, spacing: 11) {
             sectionHeading(
                 "SLEEP TIME",
-                trailing: "GOAL \(sleepSummary.goal.formattedTime().uppercased())"
+                trailing: "GOAL \(sleepSummary.bedtimeGoal.formattedTime().uppercased())"
             )
 
             SleepCalendarCard(
+                metric: .bedtime,
+                summary: sleepSummary,
+                isConfigured: calorieManager.hasConnectedHealthKit,
+                isLoading: calorieManager.isLoadingSleep,
+                canAdvanceMonth: calorieManager.canAdvanceSleepMonth,
+                onPreviousMonth: {
+                    Task {
+                        await calorieManager.stepSleepMonth(by: -1)
+                    }
+                },
+                onNextMonth: {
+                    Task {
+                        await calorieManager.stepSleepMonth(by: 1)
+                    }
+                },
+                onTapGoal: {
+                    isHealthSettingsPresented = true
+                }
+            )
+        }
+    }
+
+    private var sleepDurationSection: some View {
+        let sleepSummary = calorieManager.monthlySleepSummary
+
+        return VStack(alignment: .leading, spacing: 11) {
+            sectionHeading(
+                "SLEEP DURATION",
+                trailing: "GOAL \(sleepSummary.durationGoal.formattedDuration.uppercased())"
+            )
+
+            SleepCalendarCard(
+                metric: .duration,
                 summary: sleepSummary,
                 isConfigured: calorieManager.hasConnectedHealthKit,
                 isLoading: calorieManager.isLoadingSleep,

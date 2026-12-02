@@ -9,8 +9,8 @@ struct PresetCard: View {
 
     private var detailText: String {
         var options: [String] = []
-        if preset.preparationEnabled { options.append("\(preset.preparationSeconds)s prep") }
-        if preset.cooldownEnabled { options.append("\(preset.cooldownSeconds)s cooldown") }
+        if preset.preparationSeconds > 0 { options.append("\(preset.preparationSeconds)s prep") }
+        if preset.cooldownSeconds > 0 { options.append("\(preset.cooldownSeconds)s cooldown") }
         return "\(preset.rounds) rounds" + options.map { " · \($0)" }.joined()
     }
 
@@ -40,15 +40,18 @@ struct PresetCard: View {
                     Text(preset.name)
                         .font(.system(size: 13, weight: .bold, design: .rounded))
                         .foregroundStyle(TempoPalette.ink)
-                        .lineLimit(1)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
                     Text(detailText)
                         .font(.system(size: 9, weight: .medium))
                         .foregroundStyle(TempoPalette.muted)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.75)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
                     Text("\(preset.work)s / \(preset.rest)s")
                         .font(.system(size: 9, weight: .bold, design: .rounded).monospacedDigit())
                         .foregroundStyle(TempoPalette.ink)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
                         .padding(.top, 3)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -56,8 +59,7 @@ struct PresetCard: View {
             .buttonStyle(.plain)
             .accessibilityLabel("\(preset.name) preset, \(preset.work) seconds work and \(preset.rest) seconds rest")
         }
-        .frame(maxWidth: .infinity, alignment: .topLeading)
-        .frame(height: 118, alignment: .topLeading)
+        .frame(maxWidth: .infinity, minHeight: 118, maxHeight: .infinity, alignment: .topLeading)
         .padding(12)
         .tempoGlass(
             in: RoundedRectangle(cornerRadius: 16, style: .continuous),

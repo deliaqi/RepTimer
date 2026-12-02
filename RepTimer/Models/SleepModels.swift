@@ -1,5 +1,21 @@
 import Foundation
 
+/// Shared formatting for sleep durations in minutes.
+enum SleepDurationFormatter {
+    static func format(minutes: Int, compact: Bool = false) -> String {
+        let clamped = max(0, minutes)
+        let hours = clamped / 60
+        let remainder = clamped % 60
+        if hours == 0 {
+            return "\(remainder)m"
+        }
+        if remainder == 0 {
+            return "\(hours)h"
+        }
+        return compact ? "\(hours)h\(remainder)m" : "\(hours)h \(remainder)m"
+    }
+}
+
 /// Target bedtime used to evaluate whether a night's sleep reached the goal (at or before this time).
 struct SleepBedtimeGoal: Codable, Equatable, Sendable {
     let hour: Int
@@ -44,6 +60,24 @@ struct SleepBedtimeGoal: Codable, Equatable, Sendable {
     }
 }
 
+/// Target nightly sleep duration used to evaluate whether a night met the duration goal.
+struct SleepDurationGoal: Codable, Equatable, Sendable {
+    static let minMinutes = 4 * 60
+    static let maxMinutes = 12 * 60
+    static let stepMinutes = 15
+    static let defaultGoal = SleepDurationGoal(totalMinutes: 8 * 60)
+
+    let totalMinutes: Int
+
+    init(totalMinutes: Int) {
+        self.totalMinutes = min(Self.maxMinutes, max(Self.minMinutes, totalMinutes))
+    }
+
+    var formattedDuration: String {
+        SleepDurationFormatter.format(minutes: totalMinutes, compact: false)
+    }
+}
+
 /// Raw interval extracted from HealthKit sleep analysis samples.
 struct SleepSampleInterval: Sendable {
     let startDate: Date
@@ -64,6 +98,10 @@ struct DailySleepRecord: Identifiable, Codable, Equatable, Sendable {
 
     var id: Date { nightDate }
 
+    var roundedDurationMinutes: Int {
+        max(0, Int((asleepDuration / 60).rounded()))
+    }
+
     func bedtimeMinutesSinceNoon(calendar: Calendar = .current) -> Int {
         let components = calendar.dateComponents([.hour, .minute], from: bedtime)
         return SleepBedtimeGoal.minutesSinceNoon(
@@ -77,10 +115,21 @@ struct DailySleepRecord: Identifiable, Codable, Equatable, Sendable {
         bedtimeMinutesSinceNoon(calendar: calendar) <= goal.minutesSinceNoon
     }
 
-    /// Signed difference in minutes relative to the goal.
+    /// Signed difference in minutes relative to the bedtime goal.
     /// Negative values mean earlier than the goal; positive values mean later than the goal.
     func minutesRelativeToGoal(_ goal: SleepBedtimeGoal, calendar: Calendar = .current) -> Int {
         bedtimeMinutesSinceNoon(calendar: calendar) - goal.minutesSinceNoon
+    }
+
+    /// True when the user slept at least as long as the duration goal.
+    func reachedDurationGoal(_ goal: SleepDurationGoal) -> Bool {
+        roundedDurationMinutes >= goal.totalMinutes
+    }
+
+    /// Signed difference in minutes relative to the duration goal.
+    /// Positive values mean longer than the goal; negative values mean shorter than the goal.
+    func durationMinutesRelativeToGoal(_ goal: SleepDurationGoal) -> Int {
+        roundedDurationMinutes - goal.totalMinutes
     }
 
     /// Compact bedtime string sized to fit comfortably inside a 7-column monthly calendar cell.
@@ -98,6 +147,11 @@ struct DailySleepRecord: Identifiable, Codable, Equatable, Sendable {
         return String(format: "%d:%02d%@", hour12, minute, suffix)
     }
 
+    /// Compact duration string sized to fit comfortably inside a 7-column monthly calendar cell.
+    var compactDurationText: String {
+        SleepDurationFormatter.format(minutes: roundedDurationMinutes, compact: true)
+    }
+
     var formattedBedtime: String {
         bedtime.formatted(date: .omitted, time: .shortened)
     }
@@ -107,16 +161,7 @@ struct DailySleepRecord: Identifiable, Codable, Equatable, Sendable {
     }
 
     var formattedDuration: String {
-        let totalMinutes = max(0, Int((asleepDuration / 60).rounded()))
-        let hours = totalMinutes / 60
-        let minutes = totalMinutes % 60
-        if hours == 0 {
-            return "\(minutes)m"
-        }
-        if minutes == 0 {
-            return "\(hours)h"
-        }
-        return "\(hours)h \(minutes)m"
+        SleepDurationFormatter.format(minutes: roundedDurationMinutes, compact: false)
     }
 
     private static func uses24HourClock() -> Bool {
@@ -125,18 +170,23 @@ struct DailySleepRecord: Identifiable, Codable, Equatable, Sendable {
     }
 }
 
-/// Aggregates nightly sleep records for a calendar month and evaluates bedtime goal attainment.
+/// Aggregates nightly sleep records for a calendar month and evaluates bedtime and duration goal attainment.
 struct MonthlySleepSummary: Equatable, Sendable {
     let monthStart: Date
     let recordsByDay: [Date: DailySleepRecord]
-    let goal: SleepBedtimeGoal
+    let bedtimeGoal: SleepBedtimeGoal
+    let durationGoal: SleepDurationGoal
 
     var trackedDaysCount: Int {
         recordsByDay.count
     }
 
-    func daysReachingGoal(calendar: Calendar = .current) -> Int {
-        recordsByDay.values.filter { $0.reachedGoal(goal, calendar: calendar) }.count
+    func daysReachingBedtimeGoal(calendar: Calendar = .current) -> Int {
+        recordsByDay.values.filter { $0.reachedGoal(bedtimeGoal, calendar: calendar) }.count
+    }
+
+    func daysReachingDurationGoal() -> Int {
+        recordsByDay.values.filter { $0.reachedDurationGoal(durationGoal) }.count
     }
 
     func formattedAverageBedtime(calendar: Calendar = .current) -> String? {
@@ -147,6 +197,15 @@ struct MonthlySleepSummary: Equatable, Sendable {
         let averageMinutes = Int((Double(totalMinutes) / Double(recordsByDay.count)).rounded())
         let (hour, minute) = SleepBedtimeGoal.hourAndMinute(fromMinutesSinceNoon: averageMinutes)
         return SleepBedtimeGoal(hour: hour, minute: minute).formattedTime(calendar: calendar)
+    }
+
+    func formattedAverageDuration() -> String? {
+        guard !recordsByDay.isEmpty else { return nil }
+        let totalMinutes = recordsByDay.values.reduce(0) { partial, record in
+            partial + record.roundedDurationMinutes
+        }
+        let averageMinutes = Int((Double(totalMinutes) / Double(recordsByDay.count)).rounded())
+        return SleepDurationFormatter.format(minutes: averageMinutes, compact: false)
     }
 
     /// Clusters raw HealthKit sleep samples into nightly primary sleep sessions for the target month.

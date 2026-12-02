@@ -8,13 +8,11 @@ struct PresetEditorSheet: View {
     @State private var restText: String
     @State private var roundsText: String
     @State private var preparationText: String
-    @State private var preparationEnabled: Bool
     @State private var cooldownText: String
-    @State private var cooldownEnabled: Bool
     @State private var selectedSymbol: String
 
     private let symbols = [
-        "timer", "dumbbell.fill", "bolt.fill", "figure.run",
+        "timer", "dumbbell.fill", "figure.climbing", "figure.run",
         "figure.strengthtraining.traditional", "flame.fill", "heart.fill", "figure.cooldown"
     ]
 
@@ -31,34 +29,34 @@ struct PresetEditorSheet: View {
         _restText = State(initialValue: String(preset.rest))
         _roundsText = State(initialValue: String(preset.rounds))
         _preparationText = State(initialValue: String(preset.preparationSeconds))
-        _preparationEnabled = State(initialValue: preset.preparationEnabled)
         _cooldownText = State(initialValue: String(preset.cooldownSeconds))
-        _cooldownEnabled = State(initialValue: preset.cooldownEnabled)
         _selectedSymbol = State(initialValue: preset.symbol)
     }
 
-    private var work: Int? { positiveInteger(workText, range: 1...86_399) }
-    private var rest: Int? { positiveInteger(restText, range: 1...86_399) }
-    private var rounds: Int? { positiveInteger(roundsText, range: 1...20) }
-    private var preparation: Int? { positiveInteger(preparationText, range: 1...86_399) }
-    private var cooldown: Int? { positiveInteger(cooldownText, range: 1...86_399) }
+    private var work: Int? { integer(workText, range: 1...86_399) }
+    private var rest: Int? { integer(restText, range: 1...86_399) }
+    private var rounds: Int? { integer(roundsText, range: 1...20) }
+    private var preparation: Int? { integer(preparationText, range: 0...86_399) }
+    private var cooldown: Int? { integer(cooldownText, range: 0...86_399) }
     private var cleanedName: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var isValid: Bool {
         !cleanedName.isEmpty
             && work != nil
             && rest != nil
             && rounds != nil
-            && (!preparationEnabled || preparation != nil)
-            && (!cooldownEnabled || cooldown != nil)
+            && preparation != nil
+            && cooldown != nil
     }
 
     var body: some View {
         NavigationStack {
             Form {
-                Section("PRESET") {
-                    TextField("Name", text: $name)
+                Section("NAME") {
+                    TextField("Preset name", text: $name)
                         .textInputAutocapitalization(.words)
+                }
 
+                Section("ICON") {
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 4), spacing: 12) {
                         ForEach(symbols, id: \.self) { symbol in
                             Button {
@@ -82,29 +80,28 @@ struct PresetEditorSheet: View {
                     }
                 }
 
-                Section("INTERVALS · SECONDS") {
-                    secondsField("Work", text: $workText)
-                    secondsField("Rest", text: $restText)
-                    TextField("Rounds", text: $roundsText)
-                        .keyboardType(.numberPad)
+                Section("PREPARATION · SECONDS") {
+                    numberField("0 for off", text: $preparationText)
                 }
 
-                Section("PREPARATION") {
-                    Toggle("Add a countdown", isOn: $preparationEnabled)
-                    if preparationEnabled {
-                        secondsField("Preparation", text: $preparationText)
-                    }
+                Section("WORK · SECONDS") {
+                    numberField("Seconds", text: $workText)
                 }
 
-                Section("COOLDOWN") {
-                    Toggle("After the last set", isOn: $cooldownEnabled)
-                    if cooldownEnabled {
-                        secondsField("Cooldown", text: $cooldownText)
-                    }
+                Section("REST · SECONDS") {
+                    numberField("Seconds", text: $restText)
+                }
+
+                Section("COOLDOWN · SECONDS") {
+                    numberField("0 for off", text: $cooldownText)
+                }
+
+                Section("ROUNDS") {
+                    numberField("Rounds", text: $roundsText)
                 }
 
                 Section {
-                    Text("Use any whole number of seconds from 1 to 86,399. Rounds can be 1 to 20.")
+                    Text("Work and rest use 1 to 86,399 seconds. Set preparation or cooldown to 0 to turn them off. Rounds can be 1 to 20.")
                         .font(.footnote)
                         .foregroundStyle(TempoPalette.muted)
                 }
@@ -131,18 +128,18 @@ struct PresetEditorSheet: View {
         .presentationBackground(TempoPalette.canvas)
     }
 
-    private func secondsField(_ title: String, text: Binding<String>) -> some View {
+    private func numberField(_ title: String, text: Binding<String>) -> some View {
         TextField(title, text: text)
             .keyboardType(.numberPad)
     }
 
-    private func positiveInteger(_ text: String, range: ClosedRange<Int>) -> Int? {
+    private func integer(_ text: String, range: ClosedRange<Int>) -> Int? {
         guard let value = Int(text), range.contains(value) else { return nil }
         return value
     }
 
     private func save() {
-        guard isValid, let work, let rest, let rounds else { return }
+        guard isValid, let work, let rest, let rounds, let preparation, let cooldown else { return }
         onSave(TimerPreset(
             id: preset.id,
             name: cleanedName,
@@ -151,10 +148,8 @@ struct PresetEditorSheet: View {
             rest: rest,
             rounds: rounds,
             symbol: selectedSymbol,
-            preparationSeconds: preparation ?? preset.preparationSeconds,
-            preparationEnabled: preparationEnabled,
-            cooldownSeconds: cooldown ?? preset.cooldownSeconds,
-            cooldownEnabled: cooldownEnabled
+            preparationSeconds: preparation,
+            cooldownSeconds: cooldown
         ))
         dismiss()
     }
