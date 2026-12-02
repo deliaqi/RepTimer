@@ -41,6 +41,7 @@ struct ContentView: View {
     @State private var selectedPreset: String?
     @State private var editingDuration: EditableDuration?
     @State private var editingPreset: TimerPreset?
+    @State private var isHealthPresented = false
     @State private var isSettingsPresented = false
     @State private var customPresets: [TimerPreset]
     @State private var presetOrder: [String]
@@ -101,9 +102,15 @@ struct ContentView: View {
                 RunningView(workout: workout)
                     .transition(.opacity)
             } else {
-                setupView
-                    .id(themeColorRaw)
-                    .transition(.opacity)
+                NavigationStack {
+                    setupView
+                        .id(themeColorRaw)
+                        .toolbar(.hidden, for: .navigationBar)
+                        .navigationDestination(isPresented: $isHealthPresented) {
+                            HealthView()
+                        }
+                }
+                .transition(.opacity)
             }
         }
         .animation(.easeInOut(duration: 0.25), value: workout.isActive)
@@ -132,7 +139,8 @@ struct ContentView: View {
         .onOpenURL { url in
             if url.scheme == CalorieSharedConfig.settingsDeepLinkScheme,
                url.host == CalorieSharedConfig.settingsDeepLinkHost {
-                isSettingsPresented = true
+                isSettingsPresented = false
+                isHealthPresented = true
             }
         }
         .alert("Save Preset", isPresented: $isSavePresetPromptPresented) {
@@ -210,17 +218,30 @@ struct ContentView: View {
                 .tracking(2.4)
                 .foregroundStyle(TempoPalette.ink)
             Spacer()
-            Button {
-                isSettingsPresented = true
-            } label: {
-                Image(systemName: "gearshape.fill")
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(TempoPalette.ink)
-                    .frame(width: 40, height: 40)
-                    .contentShape(Rectangle())
+            HStack(spacing: 4) {
+                Button {
+                    isHealthPresented = true
+                } label: {
+                    Image(systemName: "heart.fill")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(TempoPalette.ink)
+                        .frame(width: 40, height: 40)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Health")
+                Button {
+                    isSettingsPresented = true
+                } label: {
+                    Image(systemName: "gearshape.fill")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(TempoPalette.ink)
+                        .frame(width: 40, height: 40)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Settings")
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Settings")
         }
     }
 

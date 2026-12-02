@@ -8,7 +8,12 @@ final class CalorieStore: Sendable {
         static let dailyGoal = "calories.dailyGoal"
         static let snapshot = "calories.todaySnapshot"
         static let hasConnectedHealthKit = "calories.hasConnectedHealthKit"
+        static let dailyHistory = "calories.dailyHistory"
+        static let sleepGoalHour = "sleep.goalHour"
+        static let sleepGoalMinute = "sleep.goalMinute"
     }
+
+    private static let maxCachedHistoryDays = 14
 
     private func defaults() -> UserDefaults {
         UserDefaults(suiteName: CalorieSharedConfig.appGroupID) ?? .standard
@@ -28,6 +33,23 @@ final class CalorieStore: Sendable {
     var hasConnectedHealthKit: Bool {
         get { defaults().bool(forKey: Keys.hasConnectedHealthKit) }
         set { defaults().set(newValue, forKey: Keys.hasConnectedHealthKit) }
+    }
+
+    var sleepBedtimeGoal: SleepBedtimeGoal {
+        get {
+            let userDefaults = defaults()
+            guard userDefaults.object(forKey: Keys.sleepGoalHour) != nil else {
+                return .defaultGoal
+            }
+            let hour = userDefaults.integer(forKey: Keys.sleepGoalHour)
+            let minute = userDefaults.integer(forKey: Keys.sleepGoalMinute)
+            return SleepBedtimeGoal(hour: hour, minute: minute)
+        }
+        set {
+            let userDefaults = defaults()
+            userDefaults.set(newValue.hour, forKey: Keys.sleepGoalHour)
+            userDefaults.set(newValue.minute, forKey: Keys.sleepGoalMinute)
+        }
     }
 
     func loadSnapshot(referenceDate: Date = .now, calendar: Calendar = .current) -> CalorieSnapshot? {
@@ -53,8 +75,61 @@ final class CalorieStore: Sendable {
         return CalorieSummary(
             dailyGoal: dailyGoal,
             consumedCalories: snapshot?.consumedCalories ?? 0,
-            exerciseCalories: snapshot?.exerciseCalories ?? 0
+            exerciseCalories: snapshot?.exerciseCalories ?? 0,
+            macros: snapshot?.macros ?? .zero
         )
+    }
+
+    // MARK: - Daily Calorie History
+
+    func loadHistoryRecords() -> [DailyCalorieRecord] {
+        guard let data = defaults().data(forKey: Keys.dailyHistory),
+              let records = try? JSONDecoder().decode([DailyCalorieRecord].self, from: data) else {
+            return []
+        }
+        return records
+    }
+
+    func saveHistoryRecords(_ records: [DailyCalorieRecord], calendar: Calendar = .current) {
+        var byDay: [Date: DailyCalorieRecord] = [:]
+        for record in loadHistoryRecords() + records {
+            byDay[calendar.startOfDay(for: record.dayStart)] = record
+        }
+        let trimmed = byDay
+            .sorted { $0.key < $1.key }
+            .suffix(Self.maxCachedHistoryDays)
+            .map(\.value)
+
+        guard let data = try? JSONEncoder().encode(Array(trimmed)) else { return }
+        defaults().set(data, forKey: Keys.dailyHistory)
+    }
+
+    func cachedHistory(
+        dayCount: Int = CalorieHistory.maxDayCount,
+        referenceDate: Date = .now,
+        calendar: Calendar = .current
+    ) -> CalorieHistory {
+        var byDay: [Date: DailyCalorieRecord] = [:]
+        for record in loadHistoryRecords() {
+            byDay[calendar.startOfDay(for: record.dayStart)] = record
+        }
+        let todaySnapshot = loadSnapshot(referenceDate: referenceDate, calendar: calendar)
+
+        return CalorieHistory.build(
+            dayCount: dayCount,
+            dailyGoal: dailyGoal,
+            referenceDate: referenceDate,
+            calendar: calendar
+        ) { day in
+            if let todaySnapshot, calendar.isDate(day, inSameDayAs: referenceDate) {
+                return DailyCalorieRecord(
+                    dayStart: day,
+                    consumedCalories: todaySnapshot.consumedCalories,
+                    exerciseCalories: todaySnapshot.exerciseCalories
+                )
+            }
+            return byDay[day]
+        }
     }
 
     func reloadWidget() {

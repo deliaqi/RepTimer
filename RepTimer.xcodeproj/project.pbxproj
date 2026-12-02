@@ -26,6 +26,7 @@
 		3BD1049C30B7F3D600B47043 /* WorkoutLiveActivityManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3BD1049B30B7F3D600B47043 /* WorkoutLiveActivityManager.swift */; };
 		3BD1049E30B7F3D900B47043 /* CountdownSoundPlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3BD1049D30B7F3D900B47043 /* CountdownSoundPlayer.swift */; };
 		3BD104A030B7F3DA00B47043 /* CalorieStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3BD1049F30B7F3DA00B47043 /* CalorieStore.swift */; };
+		3BDA22EC30BFB7EE00F2B53A /* SleepModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3BDA22EB30BFB7EE00F2B53A /* SleepModels.swift */; };
 		A10000000000000000000001 /* RepTimerApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000001 /* RepTimerApp.swift */; };
 		A10000000000000000000002 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000002 /* ContentView.swift */; };
 		A10000000000000000000003 /* WorkoutTimer.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000003 /* WorkoutTimer.swift */; };
@@ -78,6 +79,7 @@
 		3BD1049B30B7F3D600B47043 /* WorkoutLiveActivityManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutLiveActivityManager.swift; sourceTree = "<group>"; };
 		3BD1049D30B7F3D900B47043 /* CountdownSoundPlayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CountdownSoundPlayer.swift; sourceTree = "<group>"; };
 		3BD1049F30B7F3DA00B47043 /* CalorieStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalorieStore.swift; sourceTree = "<group>"; };
+		3BDA22EB30BFB7EE00F2B53A /* SleepModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepModels.swift; sourceTree = "<group>"; };
 		A20000000000000000000001 /* RepTimerApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RepTimerApp.swift; sourceTree = "<group>"; };
 		A20000000000000000000002 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 		A20000000000000000000003 /* WorkoutTimer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutTimer.swift; sourceTree = "<group>"; };
@@ -97,6 +99,7 @@
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		3B26F9A9309ECCB30065562B /* RepTimerWidget */ = {isa = PBXFileSystemSynchronizedRootGroup; exceptions = (3B26F9B7309ECCB40065562B /* PBXFileSystemSynchronizedBuildFileExceptionSet */, ); explicitFileTypes = {}; explicitFolders = (); path = RepTimerWidget; sourceTree = "<group>"; };
+		3BDA22ED30BFB83100F2B53A /* Health */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = Health; sourceTree = "<group>"; };
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -143,6 +146,7 @@
 				3BD1049530B7F3C700B47043 /* WorkoutPhase.swift */,
 				3BD1049730B7F3CB00B47043 /* RepTimerActivityAttributes.swift */,
 				3BD1049930B7F3CE00B47043 /* CalorieModels.swift */,
+				3BDA22EB30BFB7EE00F2B53A /* SleepModels.swift */,
 			);
 			path = Models;
 			sourceTree = "<group>";
@@ -182,6 +186,7 @@
 				A20000000000000000000002 /* ContentView.swift */,
 				3B252333309EBACD00608F64 /* RunningView.swift */,
 				3B252329309EBA7B00608F64 /* AppSettingsView.swift */,
+				3BDA22ED30BFB83100F2B53A /* Health */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -279,6 +284,9 @@
 			dependencies = (
 				3B26F9B2309ECCB40065562B /* PBXTargetDependency */,
 			);
+			fileSystemSynchronizedGroups = (
+				3BDA22ED30BFB83100F2B53A /* Health */,
+			);
 			name = RepTimer;
 			productName = RepTimer;
 			productReference = A20000000000000000000004 /* RepTimer.app */;
@@ -352,6 +360,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				3BDA22EC30BFB7EE00F2B53A /* SleepModels.swift in Sources */,
 				3B5A728B30B6A53D00C3C526 /* CalorieHealthManager.swift in Sources */,
 				3BD104A030B7F3DA00B47043 /* CalorieStore.swift in Sources */,
 				3B25232C309EBA8300608F64 /* PresetCard.swift in Sources */,
@@ -615,7 +624,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = Tempo;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.healthcare-fitness";
-				INFOPLIST_KEY_NSHealthShareUsageDescription = "Tempo reads your daily dietary energy consumed and active energy burned from Apple Health to calculate your remaining daily calories for the widget.";
+				INFOPLIST_KEY_NSHealthShareUsageDescription = "Tempo reads your dietary energy, macronutrients, active energy burned, and sleep analysis from Apple Health to display your daily calories, history, and monthly sleep schedule.";
 				INFOPLIST_KEY_NSSupportsLiveActivities = YES;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
@@ -650,7 +659,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = Tempo;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.healthcare-fitness";
-				INFOPLIST_KEY_NSHealthShareUsageDescription = "Tempo reads your daily dietary energy consumed and active energy burned from Apple Health to calculate your remaining daily calories for the widget.";
+				INFOPLIST_KEY_NSHealthShareUsageDescription = "Tempo reads your dietary energy, macronutrients, active energy burned, and sleep analysis from Apple Health to display your daily calories, history, and monthly sleep schedule.";
 				INFOPLIST_KEY_NSSupportsLiveActivities = YES;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
