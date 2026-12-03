@@ -1,31 +1,12 @@
 import SwiftUI
 
-private struct SetupScrollOffsetPreferenceKey: PreferenceKey {
-    static let defaultValue: CGFloat = 0
-
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
-        value = nextValue()
-    }
-}
-
-private struct NavigationScrollStateModifier: ViewModifier {
-    @Binding var isScrolled: Bool
-
-    func body(content: Content) -> some View {
-        if #available(iOS 18.0, *) {
-            content.onScrollGeometryChange(for: Bool.self) { geometry in
-                geometry.contentOffset.y + geometry.contentInsets.top > 2
-            } action: { _, newValue in
-                withAnimation(.easeInOut(duration: 0.18)) {
-                    isScrolled = newValue
-                }
-            }
+private extension ToolbarContent {
+    @ToolbarContentBuilder
+    func hideSharedBackgroundIfAvailable() -> some ToolbarContent {
+        if #available(iOS 26.0, *) {
+            self.sharedBackgroundVisibility(.hidden)
         } else {
-            content.onPreferenceChange(SetupScrollOffsetPreferenceKey.self) { minY in
-                withAnimation(.easeInOut(duration: 0.18)) {
-                    isScrolled = minY < 0
-                }
-            }
+            self
         }
     }
 }
@@ -47,7 +28,6 @@ struct ContentView: View {
     @State private var presetOrder: [String]
     @State private var isSavePresetPromptPresented = false
     @State private var presetNameDraft = ""
-    @State private var isNavigationBlurred = false
 
     init() {
         let loadedPresets = Self.loadCustomPresets()
@@ -105,7 +85,34 @@ struct ContentView: View {
                 NavigationStack {
                     setupView
                         .id(themeColorRaw)
-                        .toolbar(.hidden, for: .navigationBar)
+                        .navigationBarTitleDisplayMode(.inline)
+                        .toolbar {
+                            ToolbarItem(placement: .topBarLeading) {
+                                brandTitle
+                                    .id(themeColorRaw)
+                            }
+                            .hideSharedBackgroundIfAvailable()
+
+                            ToolbarItemGroup(placement: .topBarTrailing) {
+                                Button {
+                                    isHealthPresented = true
+                                } label: {
+                                    Image(systemName: "heart.fill")
+                                        .font(.system(size: 15, weight: .semibold))
+                                        .foregroundStyle(TempoPalette.ink)
+                                }
+                                .accessibilityLabel("Health")
+
+                                Button {
+                                    isSettingsPresented = true
+                                } label: {
+                                    Image(systemName: "gearshape.fill")
+                                        .font(.system(size: 15, weight: .semibold))
+                                        .foregroundStyle(TempoPalette.ink)
+                                }
+                                .accessibilityLabel("Settings")
+                            }
+                        }
                         .navigationDestination(isPresented: $isHealthPresented) {
                             HealthView()
                         }
@@ -179,26 +186,13 @@ struct ContentView: View {
 
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 26) {
-                    GeometryReader { proxy in
-                        Color.clear.preference(
-                            key: SetupScrollOffsetPreferenceKey.self,
-                            value: proxy.frame(in: .named("tempoSetupScroll")).minY
-                        )
-                    }
-                    .frame(height: 1)
                     sessionCard
                     presetSection
                     intervalSection
                 }
                 .padding(.horizontal, 22)
-                .padding(.top, 10)
+                .padding(.top, 14)
                 .padding(.bottom, 22)
-            }
-            .coordinateSpace(name: "tempoSetupScroll")
-            .modifier(NavigationScrollStateModifier(isScrolled: $isNavigationBlurred))
-            .safeAreaInset(edge: .top, spacing: 0) {
-                navigationBar
-                    .zIndex(1)
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 startBar
@@ -206,70 +200,22 @@ struct ContentView: View {
         }
     }
 
-    private var topBar: some View {
+    private var brandTitle: some View {
         HStack(spacing: 10) {
             ZStack {
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
                     .fill(TempoPalette.accentInk)
-                    .frame(width: 40, height: 40)
+                    .frame(width: 34, height: 34)
                 Image(systemName: "stopwatch.fill")
-                    .font(.system(size: 18, weight: .semibold))
+                    .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(TempoPalette.lime)
             }
             Text("TEMPO")
                 .font(.system(size: 15, weight: .black, design: .rounded))
                 .tracking(2.4)
                 .foregroundStyle(TempoPalette.ink)
-            Spacer()
-            HStack(spacing: 4) {
-                Button {
-                    isHealthPresented = true
-                } label: {
-                    Image(systemName: "heart.fill")
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(TempoPalette.ink)
-                        .frame(width: 40, height: 40)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Health")
-                Button {
-                    isSettingsPresented = true
-                } label: {
-                    Image(systemName: "gearshape.fill")
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(TempoPalette.ink)
-                        .frame(width: 40, height: 40)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Settings")
-            }
+                .fixedSize()
         }
-    }
-
-    private var navigationBar: some View {
-        topBar
-            .padding(.horizontal, 22)
-            .padding(.top, 10)
-            .padding(.bottom, 16)
-            .frame(maxWidth: .infinity)
-            .background {
-                if isNavigationBlurred {
-                    Rectangle()
-                        .fill(.thinMaterial)
-                        .overlay(TempoPalette.canvas.opacity(0.2))
-                        .ignoresSafeArea(edges: .top)
-                } else {
-                    Color.clear
-                }
-            }
-            .overlay(alignment: .bottom) {
-                if isNavigationBlurred {
-                    TempoPalette.line.opacity(0.2).frame(height: 0.5)
-                }
-            }
-            .animation(.easeInOut(duration: 0.18), value: isNavigationBlurred)
     }
 
     private var sessionCard: some View {
