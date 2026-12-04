@@ -127,4 +127,24 @@ extension View {
             self.background(.ultraThinMaterial, in: shape)
         }
     }
+
+    /// Sets `isPresented` to `true` only if `isLoading` stays `true` longer than `delay`,
+    /// hiding it immediately once loading finishes.
+    func delayedLoadingIndicator(
+        isLoading: Bool,
+        delay: Duration = .seconds(1),
+        isPresented: Binding<Bool>
+    ) -> some View {
+        task(id: isLoading) {
+            isPresented.wrappedValue = false
+            guard isLoading else { return }
+            do {
+                try await Task.sleep(for: delay)
+                guard !Task.isCancelled else { return }
+                isPresented.wrappedValue = true
+            } catch {
+                // Cancelled because loading ended or the view disappeared before the delay elapsed.
+            }
+        }
+    }
 }

@@ -369,27 +369,55 @@ struct AppCalorieRingGraphic: View {
     }
 }
 
-/// Today's calorie ring, consumed/active breakdown, and macronutrient bars (matching the Daily Calories widgets).
+/// Daily calorie ring, consumed/active breakdown, and macronutrient bars (matching the Daily Calories widgets).
 struct AppCalorieSummaryCard: View {
     @Environment(\.colorScheme) private var colorScheme
 
     let summary: CalorieSummary
+    let selectedDay: Date
     let isConfigured: Bool
+    let isLoading: Bool
+    let canAdvanceDay: Bool
+    let onPreviousDay: () -> Void
+    let onNextDay: () -> Void
+    let onCurrentDay: () -> Void
     let onTapSetup: () -> Void
+
+    @State private var showsLoadingSpinner = false
 
     private var palette: AppCaloriePalette {
         AppCaloriePalette(colorScheme: colorScheme)
     }
 
-    var body: some View {
-        HStack(alignment: .center, spacing: 18) {
-            ringColumn
-                .frame(width: 136)
+    private var dayTitle: String {
+        let calendar = Calendar.current
+        if calendar.isDateInToday(selectedDay) {
+            return "Today"
+        }
+        if calendar.isDateInYesterday(selectedDay) {
+            return "Yesterday"
+        }
+        if calendar.isDate(selectedDay, equalTo: .now, toGranularity: .year) {
+            return selectedDay.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())
+        }
+        return selectedDay.formatted(.dateTime.month(.abbreviated).day().year())
+    }
 
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
             if isConfigured {
-                macroColumn
-            } else {
-                setupPrompt
+                dayHeader
+            }
+
+            HStack(alignment: .center, spacing: 18) {
+                ringColumn
+                    .frame(width: 136)
+
+                if isConfigured {
+                    macroColumn
+                } else {
+                    setupPrompt
+                }
             }
         }
         .padding(18)
@@ -399,6 +427,56 @@ struct AppCalorieSummaryCard: View {
             RoundedRectangle(cornerRadius: 20, style: .continuous)
                 .stroke(TempoPalette.line.opacity(0.7), lineWidth: 1)
         )
+        .delayedLoadingIndicator(isLoading: isLoading, isPresented: $showsLoadingSpinner)
+    }
+
+    private var dayHeader: some View {
+        HStack(spacing: 10) {
+            Button(action: onPreviousDay) {
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(TempoPalette.ink)
+                    .frame(width: 32, height: 32)
+                    .background(TempoPalette.softGreen.opacity(0.75), in: Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Previous day")
+
+            Spacer(minLength: 4)
+
+            Button(action: onCurrentDay) {
+                HStack(spacing: 6) {
+                    Text(dayTitle)
+                        .font(.system(size: 15, weight: .bold, design: .rounded))
+                        .foregroundStyle(TempoPalette.ink)
+
+                    if showsLoadingSpinner {
+                        ProgressView()
+                            .controlSize(.mini)
+                    }
+                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 6)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(!canAdvanceDay)
+            .accessibilityLabel(dayTitle)
+            .accessibilityHint(canAdvanceDay ? "Returns to today" : "")
+
+            Spacer(minLength: 4)
+
+            Button(action: onNextDay) {
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(canAdvanceDay ? TempoPalette.ink : TempoPalette.muted.opacity(0.45))
+                    .frame(width: 32, height: 32)
+                    .background(TempoPalette.softGreen.opacity(canAdvanceDay ? 0.75 : 0.35), in: Circle())
+            }
+            .buttonStyle(.plain)
+            .disabled(!canAdvanceDay)
+            .accessibilityLabel("Next day")
+        }
     }
 
     private var ringColumn: some View {

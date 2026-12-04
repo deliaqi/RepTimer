@@ -4,7 +4,14 @@ struct HealthSettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var calorieManager = CalorieHealthManager.shared
     @State private var goalText = ""
+    @State private var showsSyncSpinner = false
     @FocusState private var isGoalFieldFocused: Bool
+
+    private var isSyncLoading: Bool {
+        calorieManager.hasConnectedHealthKit
+            ? (calorieManager.isSyncing || calorieManager.isLoadingSleep)
+            : calorieManager.isSyncing
+    }
 
     private var bedtimeGoalBinding: Binding<Date> {
         Binding(
@@ -127,7 +134,7 @@ struct HealthSettingsView: View {
                             HStack {
                                 Label("Sync Apple Health", systemImage: "arrow.triangle.2.circlepath")
                                 Spacer()
-                                if calorieManager.isSyncing || calorieManager.isLoadingSleep {
+                                if showsSyncSpinner {
                                     ProgressView()
                                         .controlSize(.small)
                                 }
@@ -143,7 +150,7 @@ struct HealthSettingsView: View {
                             HStack {
                                 Label("Connect Apple Health", systemImage: "heart.fill")
                                 Spacer()
-                                if calorieManager.isSyncing {
+                                if showsSyncSpinner {
                                     ProgressView()
                                         .controlSize(.small)
                                 }
@@ -179,6 +186,7 @@ struct HealthSettingsView: View {
                     commitGoalText()
                 }
             }
+            .delayedLoadingIndicator(isLoading: isSyncLoading, isPresented: $showsSyncSpinner)
         }
         .presentationBackground(TempoPalette.canvas)
     }

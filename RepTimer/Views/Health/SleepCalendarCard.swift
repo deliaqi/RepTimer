@@ -16,9 +16,11 @@ struct SleepCalendarCard: View {
     let canAdvanceMonth: Bool
     let onPreviousMonth: () -> Void
     let onNextMonth: () -> Void
+    let onCurrentMonth: () -> Void
     let onTapGoal: () -> Void
 
     @State private var selectedDay: Date?
+    @State private var showsLoadingSpinner = false
 
     private var calendar: Calendar { Calendar.current }
     private var todayStart: Date { calendar.startOfDay(for: .now) }
@@ -186,6 +188,7 @@ struct SleepCalendarCard: View {
             selectedDay = nil
         }
         .animation(.easeInOut(duration: 0.18), value: selectedDay)
+        .delayedLoadingIndicator(isLoading: isLoading, isPresented: $showsLoadingSpinner)
     }
 
     private var monthHeader: some View {
@@ -202,16 +205,25 @@ struct SleepCalendarCard: View {
 
             Spacer(minLength: 4)
 
-            HStack(spacing: 6) {
-                Text(summary.monthStart.formatted(.dateTime.month(.wide).year()))
-                    .font(.system(size: 15, weight: .bold, design: .rounded))
-                    .foregroundStyle(TempoPalette.ink)
+            Button(action: onCurrentMonth) {
+                HStack(spacing: 6) {
+                    Text(summary.monthStart.formatted(.dateTime.month(.wide).year()))
+                        .font(.system(size: 15, weight: .bold, design: .rounded))
+                        .foregroundStyle(TempoPalette.ink)
 
-                if isLoading {
-                    ProgressView()
-                        .controlSize(.mini)
+                    if showsLoadingSpinner {
+                        ProgressView()
+                            .controlSize(.mini)
+                    }
                 }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 6)
+                .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
+            .disabled(!canAdvanceMonth)
+            .accessibilityLabel(summary.monthStart.formatted(.dateTime.month(.wide).year()))
+            .accessibilityHint(canAdvanceMonth ? "Returns to the current month" : "")
 
             Spacer(minLength: 4)
 

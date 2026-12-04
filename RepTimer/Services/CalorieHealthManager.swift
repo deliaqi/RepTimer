@@ -10,9 +10,12 @@ final class CalorieHealthManager {
     private let healthStore = HKHealthStore()
     private let store = CalorieStore.shared
     private var activeObserverQueries: [HKObserverQuery] = []
+    private var calorieDayRequestID = 0
 
     var dailyGoal: Double
     var todaySummary: CalorieSummary
+    var selectedCalorieDay: Date
+    var selectedCalorieSummary: CalorieSummary
     var calorieHistory: CalorieHistory
     var sleepBedtimeGoal: SleepBedtimeGoal
     var sleepDurationGoal: SleepDurationGoal
@@ -20,12 +23,22 @@ final class CalorieHealthManager {
     var monthlySleepRecords: [Date: DailySleepRecord] = [:]
     var hasConnectedHealthKit: Bool
     var isSyncing = false
+    var isLoadingCalorieDay = false
     var isLoadingSleep = false
     var lastUpdated: Date?
     var errorMessage: String?
 
     var isHealthDataAvailable: Bool {
         HKHealthStore.isHealthDataAvailable()
+    }
+
+    var isSelectedCalorieDayToday: Bool {
+        Calendar.current.isDate(selectedCalorieDay, inSameDayAs: .now)
+    }
+
+    var canAdvanceCalorieDay: Bool {
+        let today = Calendar.current.startOfDay(for: .now)
+        return selectedCalorieDay < today
     }
 
     var monthlySleepSummary: MonthlySleepSummary {
@@ -56,18 +69,22 @@ final class CalorieHealthManager {
     private init() {
         let initialGoal = store.dailyGoal
         let snapshot = store.loadSnapshot()
+        let today = Calendar.current.startOfDay(for: .now)
+        let initialTodaySummary = CalorieSummary(
+            dailyGoal: initialGoal,
+            consumedCalories: snapshot?.consumedCalories ?? 0,
+            exerciseCalories: snapshot?.exerciseCalories ?? 0,
+            macros: snapshot?.macros ?? .zero
+        )
         dailyGoal = initialGoal
         hasConnectedHealthKit = store.hasConnectedHealthKit
         lastUpdated = snapshot?.updatedAt
         sleepBedtimeGoal = store.sleepBedtimeGoal
         sleepDurationGoal = store.sleepDurationGoal
         selectedSleepMonth = Self.startOfMonth(for: .now)
-        todaySummary = CalorieSummary(
-            dailyGoal: initialGoal,
-            consumedCalories: snapshot?.consumedCalories ?? 0,
-            exerciseCalories: snapshot?.exerciseCalories ?? 0,
-            macros: snapshot?.macros ?? .zero
-        )
+        selectedCalorieDay = today
+        todaySummary = initialTodaySummary
+        selectedCalorieSummary = initialTodaySummary
         calorieHistory = store.cachedHistory()
     }
 
@@ -81,6 +98,12 @@ final class CalorieHealthManager {
             exerciseCalories: todaySummary.exerciseCalories,
             macros: todaySummary.macros
         )
+        selectedCalorieSummary = CalorieSummary(
+            dailyGoal: clamped,
+            consumedCalories: selectedCalorieSummary.consumedCalories,
+            exerciseCalories: selectedCalorieSummary.exerciseCalories,
+            macros: selectedCalorieSummary.macros
+        )
         calorieHistory = CalorieHistory(
             days: calorieHistory.days.map { day in
                 CalorieHistoryDay(
@@ -92,6 +115,23 @@ final class CalorieHealthManager {
             }
         )
         store.reloadWidget()
+    }
+
+    func stepCalorieDay(by offset: Int) async {
+        let calendar = Calendar.current
+        guard let candidate = calendar.date(byAdding: .day, value: offset, to: selectedCalorieDay) else { return }
+        let normalized = calendar.startOfDay(for: candidate)
+        let today = calendar.startOfDay(for: .now)
+        guard normalized <= today else { return }
+        selectedCalorieDay = normalized
+        await refreshSelectedCalorieDay(for: normalized)
+    }
+
+    func selectTodayCalories() async {
+        let today = Calendar.current.startOfDay(for: .now)
+        guard selectedCalorieDay != today else { return }
+        selectedCalorieDay = today
+        await refreshSelectedCalorieDay(for: today)
     }
 
     func updateSleepBedtimeGoal(_ newGoal: SleepBedtimeGoal) {
@@ -112,6 +152,13 @@ final class CalorieHealthManager {
         guard normalized <= currentMonth else { return }
         selectedSleepMonth = normalized
         await refreshSleepMonth(for: normalized)
+    }
+
+    func selectCurrentSleepMonth() async {
+        let currentMonth = Self.startOfMonth(for: .now)
+        guard selectedSleepMonth != currentMonth else { return }
+        selectedSleepMonth = currentMonth
+        await refreshSleepMonth(for: currentMonth)
     }
 
     func requestAuthorizationAndSync() async {
@@ -143,6 +190,9 @@ final class CalorieHealthManager {
 
         guard isHealthDataAvailable, hasConnectedHealthKit else {
             todaySummary = store.todaySummary()
+            if isSelectedCalorieDayToday {
+                selectedCalorieSummary = todaySummary
+            }
             calorieHistory = store.cachedHistory()
             return
         }
@@ -152,20 +202,30 @@ final class CalorieHealthManager {
         await refreshTodayCalories()
     }
 
-    /// Refreshes today's calories & macros, the 7-day calorie history, and the selected month's sleep records.
+    /// Refreshes today's calories & macros, the selected day's calories, the 7-day calorie history, and the selected month's sleep records.
     func refreshAllHealthData() async {
         guard isHealthDataAvailable, hasConnectedHealthKit else {
             todaySummary = store.todaySummary()
+            selectedCalorieSummary = isSelectedCalorieDayToday
+                ? todaySummary
+                : CalorieSummary(dailyGoal: dailyGoal, consumedCalories: 0, exerciseCalories: 0)
             calorieHistory = store.cachedHistory()
             monthlySleepRecords = [:]
             return
         }
 
         await requestNewlyAddedReadTypesIfNeeded()
+        let shouldRefreshPastDay = !isSelectedCalorieDayToday
+        let targetDay = selectedCalorieDay
         async let todayTask: Void = refreshTodayCalories()
         async let historyTask: Void = refreshCalorieHistory()
         async let sleepTask: Void = refreshSleepMonth(for: selectedSleepMonth)
-        _ = await (todayTask, historyTask, sleepTask)
+        if shouldRefreshPastDay {
+            async let selectedDayTask: Void = refreshSelectedCalorieDay(for: targetDay)
+            _ = await (todayTask, historyTask, sleepTask, selectedDayTask)
+        } else {
+            _ = await (todayTask, historyTask, sleepTask)
+        }
     }
 
     /// Prompts users who connected Apple Health before macro or sleep tracking existed to grant newly added read types.
@@ -229,16 +289,99 @@ final class CalorieHealthManager {
                 exerciseCalories: exerciseValue,
                 macros: macros
             )
+            if calendar.isDate(selectedCalorieDay, inSameDayAs: startOfDay) {
+                selectedCalorieSummary = todaySummary
+            }
             calorieHistory = store.cachedHistory(referenceDate: now, calendar: calendar)
             store.reloadWidget()
         } catch let hkError as HKError where hkError.code == .errorDatabaseInaccessible {
             // Device locked while syncing in background; keep cached summary intact.
             todaySummary = store.todaySummary(referenceDate: now, calendar: calendar)
+            if calendar.isDate(selectedCalorieDay, inSameDayAs: startOfDay) {
+                selectedCalorieSummary = todaySummary
+            }
             calorieHistory = store.cachedHistory(referenceDate: now, calendar: calendar)
         } catch {
             errorMessage = error.localizedDescription
             todaySummary = store.todaySummary(referenceDate: now, calendar: calendar)
+            if calendar.isDate(selectedCalorieDay, inSameDayAs: startOfDay) {
+                selectedCalorieSummary = todaySummary
+            }
             calorieHistory = store.cachedHistory(referenceDate: now, calendar: calendar)
+        }
+    }
+
+    func refreshSelectedCalorieDay(for dayStart: Date? = nil) async {
+        let calendar = Calendar.current
+        let targetDay = calendar.startOfDay(for: dayStart ?? selectedCalorieDay)
+        let today = calendar.startOfDay(for: .now)
+
+        if targetDay == today {
+            calorieDayRequestID += 1
+            isLoadingCalorieDay = false
+            selectedCalorieSummary = todaySummary
+            if isHealthDataAvailable, hasConnectedHealthKit {
+                await refreshTodayCalories()
+            }
+            return
+        }
+
+        guard isHealthDataAvailable, hasConnectedHealthKit,
+              let nextDayStart = calendar.date(byAdding: .day, value: 1, to: targetDay) else {
+            if targetDay == selectedCalorieDay {
+                selectedCalorieSummary = CalorieSummary(
+                    dailyGoal: store.dailyGoal,
+                    consumedCalories: 0,
+                    exerciseCalories: 0
+                )
+            }
+            return
+        }
+
+        calorieDayRequestID += 1
+        let requestID = calorieDayRequestID
+        isLoadingCalorieDay = true
+        defer {
+            if requestID == calorieDayRequestID {
+                isLoadingCalorieDay = false
+            }
+        }
+
+        do {
+            async let consumed = fetchCumulativeSum(for: .dietaryEnergyConsumed, unit: .kilocalorie(), start: targetDay, end: nextDayStart)
+            async let exercise = fetchCumulativeSum(for: .activeEnergyBurned, unit: .kilocalorie(), start: targetDay, end: nextDayStart)
+            async let protein = fetchCumulativeSum(for: .dietaryProtein, unit: .gram(), start: targetDay, end: nextDayStart)
+            async let carbs = fetchCumulativeSum(for: .dietaryCarbohydrates, unit: .gram(), start: targetDay, end: nextDayStart)
+            async let fat = fetchCumulativeSum(for: .dietaryFatTotal, unit: .gram(), start: targetDay, end: nextDayStart)
+
+            let (consumedValue, exerciseValue) = try await (consumed, exercise)
+            let (proteinValue, carbsValue, fatValue) = try await (protein, carbs, fat)
+
+            // Guard against stale async completions when rapidly stepping across days.
+            guard requestID == calorieDayRequestID, targetDay == selectedCalorieDay else { return }
+
+            selectedCalorieSummary = CalorieSummary(
+                dailyGoal: store.dailyGoal,
+                consumedCalories: consumedValue,
+                exerciseCalories: exerciseValue,
+                macros: MacroNutrients(
+                    proteinGrams: proteinValue,
+                    carbsGrams: carbsValue,
+                    fatGrams: fatValue
+                )
+            )
+        } catch let hkError as HKError where hkError.code == .errorDatabaseInaccessible {
+            guard requestID == calorieDayRequestID, targetDay == selectedCalorieDay else { return }
+            if let cached = calorieHistory.days.first(where: { calendar.isDate($0.dayStart, inSameDayAs: targetDay) }) {
+                selectedCalorieSummary = CalorieSummary(
+                    dailyGoal: store.dailyGoal,
+                    consumedCalories: cached.consumedCalories,
+                    exerciseCalories: cached.exerciseCalories
+                )
+            }
+        } catch {
+            guard requestID == calorieDayRequestID else { return }
+            errorMessage = error.localizedDescription
         }
     }
 
